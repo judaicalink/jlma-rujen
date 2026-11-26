@@ -73,28 +73,36 @@
 .rj-ex { font-size: .92rem; color: var(--rj-muted); }
 .rj-k-person { --rj-k: var(--rj-person); }
 .rj-k-place { --rj-k: var(--rj-place); }
-.rj-teaser-map { display: block; border-radius: 12px; overflow: hidden; border: 1px solid var(--rj-line); }
 
-/* maps */
-.rj-map { display: block; width: 100%; height: auto; background: var(--rj-sea); }
+/* maps (assets/map.js) */
+.rj-mapbox { position: relative; overflow: hidden; border: 1px solid var(--rj-line); border-radius: 10px; background: var(--rj-sea); }
+.rj-mapbox > a:only-child { display: grid; place-items: center; height: 100%; }
+.rj-mini { aspect-ratio: 4 / 3; }
+.rj-teaser { aspect-ratio: 16 / 7; }
+.rj-big { height: min(75vh, 46rem); }
+.rj-map { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.rj-mini .rj-map, .rj-teaser .rj-map { touch-action: pan-y; }
+.rj-map.rj-drag { cursor: grabbing; }
 .rj-sea { fill: var(--rj-sea); }
-.rj-land { fill: var(--rj-land); stroke: var(--rj-border); stroke-width: .35; vector-effect: non-scaling-stroke; }
+.rj-land { fill: var(--rj-land); stroke: var(--rj-border); stroke-width: calc(var(--sw, .1px) * .8); }
 .rj-lakes { fill: var(--rj-sea); }
-.rj-rivers { stroke: var(--rj-river); stroke-width: .6; vector-effect: non-scaling-stroke; }
-.rj-pt { fill: var(--rj-place); fill-opacity: .7; stroke: var(--rj-card); stroke-width: .5; vector-effect: non-scaling-stroke; }
-a:hover .rj-pt, .rj-pt.rj-sel { fill: var(--rj-accent); fill-opacity: 1; }
-.rj-lbl { fill: var(--rj-ink); font-family: var(--rj-serif); font-weight: 600; paint-order: stroke; stroke: var(--rj-land); stroke-linejoin: round; }
-.rj-lbl-s { font-weight: 400; pointer-events: none; }
-.rj-here { fill: var(--rj-accent); fill-opacity: 1; stroke-width: 2; }
-.rj-teaser-svg { aspect-ratio: 16 / 7; }
-.rj-mini { aspect-ratio: 4 / 3; border-radius: 8px; }
-.rj-mapwrap { position: relative; border: 1px solid var(--rj-line); border-radius: 12px; overflow: hidden; }
-.rj-big { height: min(75vh, 46rem); cursor: grab; touch-action: none; user-select: none; }
-.rj-big.rj-drag { cursor: grabbing; }
-.rj-mapbar { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; z-index: 2; }
-.rj-mapbar button { font: inherit; font-size: .9rem; min-width: 2.2rem; height: 2.2rem; padding: 0 10px; border: 1px solid var(--rj-line); background: var(--rj-card); color: var(--rj-ink); border-radius: 6px; cursor: pointer; }
+.rj-rivers { stroke: var(--rj-river); stroke-width: calc(var(--sw, .1px) * 1.3); }
+.rj-pt { r: var(--r, 1px); fill: var(--rj-place); fill-opacity: .72; stroke: var(--rj-card); stroke-width: var(--sw, .1); cursor: pointer; }
+.rj-pt:hover { fill: var(--rj-accent); fill-opacity: 1; }
+.rj-sel { r: calc(var(--r, 1px) * 1.7); fill: var(--rj-accent); fill-opacity: 1; pointer-events: none; }
+.rj-here { r: calc(var(--r, 1px) * 2); fill: var(--rj-accent); fill-opacity: 1; stroke-width: calc(var(--sw, .1) * 2); }
+.rj-lbl { fill: var(--rj-ink); font-family: var(--rj-serif); font-weight: 600; paint-order: stroke; stroke: var(--rj-land); stroke-linejoin: round; pointer-events: none; }
+.rj-lbl-s { font-weight: 400; }
+.rj-mapbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 4px; z-index: 2; pointer-events: none; }
+.rj-mapbar > * { pointer-events: auto; }
+.rj-mapbar button { font: inherit; font-size: .9rem; min-width: 2rem; height: 2rem; padding: 0 9px; border: 1px solid var(--rj-line); background: var(--rj-card); color: var(--rj-ink); border-radius: 6px; cursor: pointer; }
+.rj-mapbar .rj-expand { margin-left: auto; }
+.rj-maplink { display: none; align-self: center; margin-left: 8px; padding: 4px 10px; background: var(--rj-card); border: 1px solid var(--rj-line); border-radius: 6px; font-size: .9rem; text-decoration: none; }
 .rj-pop { position: absolute; z-index: 3; max-width: 18rem; background: var(--rj-card); border: 1px solid var(--rj-line); border-radius: 8px; padding: 8px 12px; box-shadow: 0 4px 14px #0003; font-size: .95rem; }
 .rj-pop a { font-family: var(--rj-serif); font-size: 1.1rem; font-weight: 600; }
+.rj-expanded { position: fixed; z-index: 100; inset: calc(env(safe-area-inset-top, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px); aspect-ratio: auto; box-shadow: 0 0 0 100vmax #0007; border-radius: 12px; }
+.rj-expanded .rj-maplink { display: inline-block; }
+.rj-noscroll { overflow: hidden; }
 .rj-wide .rj-main { max-width: 90rem; }
 
 /* article */

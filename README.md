@@ -11,13 +11,16 @@ formerly rujen.ru (a MediaWiki, offline since 2026), as a reading edition made f
   list of captures of its old address.
 - **Linked data**: the record and the entity page in JudaicaLink; Wikidata, GND, GeoNames, VIAF, Wikipedia, LoC from
   the entity page; related articles and the articles that mention this one.
-- **Lists by letter**, a **map** of the 4,246 places with coordinates (tile-free SVG, pan and zoom), **search** over
+- **Maps** of the 4,246 places with coordinates, drawn in the browser (`assets/map.js`, tile-free SVG): the map
+  page, a small map on every place's page and on the start page, each with pan and zoom, names when zoomed in, and an
+  expand button (decision 0002).
+- **Lists by letter**, **search** over
   the headings in Russian, transliteration and translation, `resolve/?iri=…` for rujen and entity-page IRIs.
 - Light and dark, phones, no cookies, no requests to third parties.
 
 ## Build
 
-Python ≥ 3.11, standard library only; about 20 seconds, 15,730 pages, about 230 MB.
+Python ≥ 3.11, standard library only; about 20 seconds, 15,730 pages, about 125 MB.
 
 ```sh
 python3 build.py --store ~/judaicalink/lokal/store --index ../judaicalink-data/catalog/dataindex.json --out dist
@@ -35,7 +38,7 @@ The versions are the stable ones of the data index; the footer and `dist/build.j
 | `rj/text.py` | transliteration, folding, paragraphs, headword |
 | `rj/maps.py`, `assets/basemap.svg` | projection; base map made once by `tools/make_basemap.py` from jlma-atlas's Natural Earth base map |
 | `rj/turtle.py` | a small Turtle reader (copied from jlma-haskala) |
-| `assets/` | `rj.css`, `rj.js`, `article.js` (languages), `search.js`, `map.js`, `resolve.js` |
+| `assets/` | `rj.css`, `rj.js`, `article.js` (languages), `search.js`, `map.js` (the map component), `resolve.js`; the build adds `index.json`, `places.json`, `resolve.json` |
 | `docs/decisions/` | the decisions about this showcase |
 
 ## Data and credits

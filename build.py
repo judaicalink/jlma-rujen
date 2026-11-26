@@ -87,7 +87,7 @@ class Site:
 <link rel="stylesheet" href="/kit/1/jl.css">
 <link rel="stylesheet" href="{css}">
 </head>
-<body class="rj {cls}" data-base="{base}" data-index="{index}" data-resolve="{resolve}">
+<body class="rj {cls}" data-base="{base}" data-index="{index}" data-resolve="{resolve}" data-places="{places}">
 <!--# include virtual="/kit/1/header.html" -->
 <a class="rj-skip" href="#main">Skip to content</a>
 <nav class="rj-nav" aria-label="{name}">
@@ -109,7 +109,7 @@ class Site:
 </html>
 """.format(title=esc(full), desc=esc(description or "The Encyclopedia of Russian Jewry: %d articles on people and "
                                       "places, in Russian with English and German translations." % len(self.R.articles)),
-           css=self.asset("rj.css"), cls=cls, base=esc(self.base), index=self.asset("index.json"), resolve=self.asset("resolve.json"), name=NAME_EN,
+           css=self.asset("rj.css"), cls=cls, base=esc(self.base), index=self.asset("index.json"), resolve=self.asset("resolve.json"), places=self.asset("places.json"), name=NAME_EN,
            home=self.href(""), nav=items, search=self.href("search/"), body=body, about=self.href("about/"),
            vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"], ext=EXT, js=js)
 
@@ -133,33 +133,20 @@ class Site:
         return ('<li class="rj-it rj-k-%s"><a href="%s"><span lang="ru">%s</span></a>%s'
                 '<span class="rj-tl">%s</span>%s</li>') % (a.kind, self.art(a), esc(a.heading()), life, esc(sub), extra)
 
-    # --- maps ------------------------------------------------------------------------------------------------
-    def svg(self, points, view, cls, here=None, title="Map", interactive=False, r=3.0, links=True, px=800):
-        vb = maps.viewbox(view)
-        scale = vb[2] / float(px)
-        base = self.asset("basemap.svg")
-        out = ['<svg class="rj-map %s" viewBox="%.1f %.1f %.1f %.1f" role="img" aria-label="%s" '
-               'preserveAspectRatio="xMidYMid meet"%s>' % (cls, *vb, esc(title),
-                                                          ' data-full="0 0 %s %s"' % (maps.WIDTH, maps.HEIGHT)
-                                                          if interactive else ""),
-               '<rect class="rj-sea" x="-500" y="-500" width="%s" height="%s"/>' % (maps.WIDTH + 1000, maps.HEIGHT + 1000)]
-        for part in ("land", "lakes", "rivers"):
-            out.append('<use href="%s#%s" class="rj-%s"/>' % (base, part, part))
-        out.append('<g class="rj-pts" data-r="%.2f">' % (r * scale))
-        for a in points:
+    # --- maps ---------------------------------------------------------------------------------------------
+    def mapbox(self, view, cls, label, at="", big=False, fallback=""):
+        """A box that assets/map.js turns into a map of all places; without JavaScript, the fallback."""
+        return ('<div class="rj-mapbox %s" data-view="%s" data-label="%s"%s%s>%s</div>' % (
+            cls, " ".join("%.2f" % v for v in maps.viewbox(view)), esc(label),
+            ' data-at="%s"' % esc(at) if at else "", " data-big" if big else "", fallback))
+
+    def places_json(self):
+        rows = []
+        for a in sorted(self.pts, key=lambda a: (-len(a.text), a.slug)):   # the most important first: labels
             x, y = maps.project(*a.point)
-            if a is here:
-                out.append('<circle class="rj-pt rj-here" cx="%.1f" cy="%.1f" r="%.2f"><title>%s</title></circle>' % (
-                    x, y, r * 2.8 * scale, esc(a.heading())))
-                out.append('<text class="rj-lbl" x="%.2f" y="%.2f" font-size="%.2f" stroke-width="%.2f" lang="ru">%s</text>' % (
-                    x + r * 3.6 * scale, y + 4 * scale, 13 * scale, 3.5 * scale, esc(a.heading())))
-            elif not links:
-                out.append('<circle class="rj-pt" cx="%.1f" cy="%.1f" r="%.2f"/>' % (x, y, r * scale))
-            else:
-                out.append('<a href="%s"><circle class="rj-pt" cx="%.1f" cy="%.1f" r="%.2f"><title>%s</title></circle>'
-                           '</a>' % (self.art(a), x, y, r * scale, esc(a.heading())))
-        out.append("</g></svg>")
-        return "".join(out)
+            rows.append([a.slug, a.heading(), translit(a.heading()), x, y])
+        return json.dumps({"width": maps.WIDTH, "height": maps.HEIGHT, "basemap": self.asset("basemap.svg"),
+                           "places": rows}, ensure_ascii=False, separators=(",", ":"))
 
     # --- article ---------------------------------------------------------------------------------------------
     def text_section(self, a, lang):
@@ -220,13 +207,12 @@ class Site:
                 'data-view="%s">%s</div>%s') % (tabs, "both" if have["en"] else "ru", texts, see)
         aside = [self.archive_card(a)]
         if a.point:
-            near = [b for b in self.pts if b is not a and b.point != a.point
-                    and abs(b.point[0] - a.point[0]) < 3.5 and abs(b.point[1] - a.point[1]) < 2.2]
             v = (a.point[0] - 3, a.point[1] - 1.7, a.point[0] + 3, a.point[1] + 1.7)
-            aside.append('<section class="rj-card"><h2>On the map</h2>%s<p><a href="%s#%s">Open the map</a> · '
-                         '%.3f° N, %.3f° E</p></section>' % (
-                             self.svg(near + [a], v, "rj-mini", here=a, title="%s and the places near it" % tl, r=2.2, links=False, px=280),
-                             self.href("map/"), a.slug, a.point[1], a.point[0]))
+            aside.append('<section class="rj-card"><h2>On the map</h2>%s<p class="rj-meta">%.3f° N, %.3f° E</p>'
+                         '</section>' % (self.mapbox(v, "rj-mini", "%s and the places near it" % tl, at=a.slug,
+                                                     fallback='<a href="%smap/#%s">Open the map</a>' % (
+                                                         esc(self.base), esc(a.slug))),
+                                         a.point[1], a.point[0]))
         links = ['<li><a href="%s">Entity page in JudaicaLink</a></li>' % esc(a.ep[len(D) - 1:]) if a.ep else "",
                  '<li><a href="%s">The record of rujen</a></li>' % esc(a.iri[len(D) - 1:])]
         links += ['<li><a href="%s"%s>%s</a></li>' % (esc(u), EXT, esc(l)) for l, u in a.links]
@@ -250,7 +236,8 @@ class Site:
         html_ = '<article class="rj-art rj-k-%s">%s<div class="rj-cols"><div class="rj-read">%s</div>' \
                 '<aside class="rj-aside">%s</aside></div></article>' % (a.kind, head, body, "".join(aside))
         desc = (a.tr.get("en") or a.text)[:180]
-        return self.page("%s (%s)" % (a.heading(), tl), html_, description=desc, scripts=("article.js",))
+        return self.page("%s (%s)" % (a.heading(), tl), html_, description=desc,
+                         scripts=("article.js", "map.js") if a.point else ("article.js",))
 
     # --- other pages -----------------------------------------------------------------------------------------
     def home(self):
@@ -283,14 +270,13 @@ class Site:
 <section class="rj-sec"><div class="rj-sec-h"><h2>From the encyclopedia</h2><button type="button" class="rj-random" id="rj-random">A random article →</button></div>
 <ul class="rj-feat">{cards}</ul></section>
 <section class="rj-sec rj-teaser"><div class="rj-sec-h"><h2>The places</h2><a href="{map}">Open the map →</a></div>
-<a class="rj-teaser-map" href="{map}" aria-label="Open the map">{svg}</a>
+{svg}
 <p class="rj-meta">{nm:,} of the {nl:,} places, located through their JudaicaLink entity pages and GeoNames.</p></section>
 """.format(ru=NAME_RU, en=NAME_EN, n=n, search=self.href("search/"), np=npers, nl=nplace, nc=ncap, nm=len(pts),
            abc=self.alphabet(), cards=cards, map=self.href("map/"),
-           svg=self.svg([a for a in pts if maps.EUROPE[0] - 2 < a.point[0] < maps.EUROPE[2] + 2
-                         and maps.EUROPE[1] - 2 < a.point[1] < maps.EUROPE[3] + 2],
-                        maps.EUROPE, "rj-teaser-svg", title="The places of the encyclopedia", r=2.2, links=False))
-        return self.page(NAME_EN, body, active="", scripts=("search.js",), cls="rj-home")
+           svg=self.mapbox(maps.EUROPE, "rj-teaser", "The places of the encyclopedia",
+                           fallback='<a href="%s">Open the map</a>' % self.href("map/")))
+        return self.page(NAME_EN, body, active="", scripts=("search.js", "map.js"), cls="rj-home")
 
     def letter(self, L, arts):
         label = "Other letters" if L == "other" else L
@@ -318,12 +304,8 @@ class Site:
         pts = [a for a in self.R.articles.values() if a.point]
         body = ('<header class="rj-head"><h1>The places</h1><p class="rj-sub">%d places of the encyclopedia. Drag to '
                 'move, scroll or pinch to zoom, select a place to read its article.</p></header>'
-                '<div class="rj-mapwrap"><div class="rj-mapbar"><button type="button" data-z="in" aria-label="Zoom in">+'
-                '</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" '
-                'data-z="europe">Europe</button><button type="button" data-z="all">All</button></div>%s'
-                '<div class="rj-pop" hidden></div></div>') % (
-                    len(pts), self.svg(pts, maps.EUROPE, "rj-big", title="The places of the encyclopedia",
-                                       interactive=True, r=2.6))
+                '%s') % (len(pts), self.mapbox(maps.EUROPE, "rj-big", "The places of the encyclopedia", big=True,
+                                               fallback="The map needs JavaScript."))
         return self.page("Map", body, active="map/", scripts=("map.js",), cls="rj-wide")
 
     def search_page(self):
@@ -411,7 +393,10 @@ opens the article of any rujen IRI or of its entity page.</p>
         self.out.mkdir(parents=True)
         (ROOT / "assets" / "index.json").write_text(self.index_json(), encoding="utf-8")
         (ROOT / "assets" / "resolve.json").write_text(self.resolve_json(), encoding="utf-8")
+        self.copy_assets()   # basemap first: places.json names it
+        (ROOT / "assets" / "places.json").write_text(self.places_json(), encoding="utf-8")
         self.copy_assets()
+        (ROOT / "assets" / "places.json").unlink()
         (ROOT / "assets" / "index.json").unlink()
         (ROOT / "assets" / "resolve.json").unlink()
         self.write("index.html", self.home())
