@@ -102,7 +102,8 @@ class Site:
 </main>
 <footer class="rj-footer">
 <p><strong>Data:</strong> <a href="/data/datasets/rujen">rujen {vr}</a>, <a href="/data/datasets/rujen-translation">rujen-translation {vt}</a>, <a href="/data/datasets/ep">ep {ve}</a> · <a href="{about}#data">About the data</a></p>
-<p>A showcase of <a href="/">JudaicaLink Mannheim</a>. The texts are those of rujen.ru (Российская еврейская энциклопедия, <a href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>archived</a>); the translations are machine translations. This site loads nothing from third parties.</p>
+<p>Texts: <span lang="ru">Российская еврейская энциклопедия</span>, editor-in-chief Herman Branover, editor Zeev Vagner (Moscow, since 1994), as published on rujen.ru (<a href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>archived</a>) · <a href="{about}#history">History and credits</a>. The translations are machine translations.</p>
+<p>A showcase of <a href="/">JudaicaLink Mannheim</a>. This site loads nothing from third parties.</p>
 </footer>
 {js}
 </body>
@@ -330,10 +331,46 @@ class Site:
         body = """
 <header class="rj-head"><h1>About</h1></header>
 <div class="rj-prose">
-<p>The <span lang="ru">Российская еврейская энциклопедия</span> (Russian Jewish Encyclopedia) was published in print
-from 1994 and online at rujen.ru, a MediaWiki, with its articles on persons and on places. The site has been offline
-since 2026. JudaicaLink harvested it in 2014 and 2020; this showcase presents those data again, as a reading
-edition: it does not imitate the old wiki.</p>
+<p>This showcase presents the articles of rujen.ru again, as a reading edition; it does not imitate the old wiki.
+The texts are those of the encyclopedia and its editors.</p>
+<h2 id="history">The encyclopedia</h2>
+<p>The <span lang="ru">Российская еврейская энциклопедия</span> (Russian Jewish Encyclopedia) has been published in
+Moscow since 1994 by the Russian Academy of Natural Sciences (РАЕН) and the Israel-Russia Encyclopedia Center
+<span lang="ru">«Эпос»</span>, with Herman Branover as editor-in-chief and Zeev Vagner (Wagner) as editor. It was the
+first encyclopedia devoted entirely to the Jews of Russia, the Soviet Union and the CIS: volumes of biographies,
+then volumes on the places and the history of the Jewish communities, with a thematic part on concepts, organisations
+and the contribution of the Jews of Russia to many fields. An English edition, <i>The Encyclopedia of Russian
+Jewry</i>, edited by Herman Branover with Isaiah Berlin as chief consultant and Zeev Wagner as associate editor, began
+in 1998 with the biographies A–I.</p>
+<ul>
+<li>The English edition: <a href="https://collections.ushmm.org/search/catalog/bib33354"{ext}>catalogue record of the
+United States Holocaust Memorial Museum Library</a>; volume 1 at <a
+href="https://www.jrbooks.org/product/encyclopedia-of-russian-jewry-vol-1-english/"{ext}>JR Books</a> (published by
+the Academy of Natural Sciences of Russia).</li>
+<li>The Russian edition and its place among the Jewish encyclopedias in Russian: <a
+href="https://www.library.illinois.edu/slavic/subsourgen/encyclopedias/judaicaenc/"{ext}>Slavic Reference Service,
+University of Illinois Library</a>.</li>
+</ul>
+<h2>rujen.ru</h2>
+<p>From 2009, rujen.ru offered the encyclopedia online, a MediaWiki with corrections and new articles. Its start page
+named whom it owed: the print encyclopedia was published with the help of the Ministry of Culture and Sport of the State
+of Israel, Yad Hanadiv (Israel), the NADAV Fund (Israel), the Memorial Foundation for Jewish Culture (USA) and Access
+Industries; the online adaptation was made possible by a grant from the Conference on Jewish Material Claims against
+Germany. The site named no further editors; for the encyclopedia, Zeev Vagner is the contact. rujen.ru has been
+offline since October 2026; its pages are kept by the Internet Archive (<a
+href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>start page</a>).</p>
+<h2>rujen in JudaicaLink</h2>
+<ul>
+<li>2013: Rav Zeev Vagner, editor of the encyclopedia, permitted JudaicaLink to publish a Linked Data version: the
+encyclopedia was the first to join JudaicaLink (<a
+href="https://web.judaicalink.org/news/encyclopedia-of-russian-jewry-is-first-to-join-judaicalink/">news of 13 July
+2013</a>). JudaicaLink publishes the data under CC0; this page gives the attribution all the same.</li>
+<li>2014: the first harvest of rujen.ru; 2016: the first dataset; 2018: a revised version.</li>
+<li>2020: a new harvest, the same texts; the English and German machine translations.</li>
+<li>2026: the articles as texts of their own, each record linked to its archived page; 4,249 places linked to GeoNames;
+this showcase.</li>
+</ul>
+<p>The dataset: <a href="https://web.judaicalink.org/datasets/rujen/">rujen on web.judaicalink.org</a>.</p>
 <h2>What is here</h2>
 <ul>
 <li><strong>{n:,} articles</strong> ({np:,} people, {nl:,} places), each at <code>{base}a/&lt;name&gt;/</code>, the name
@@ -366,7 +403,7 @@ opens the article of any rujen IRI or of its entity page.</p>
 """.format(n=len(arts), np=sum(a.kind == "person" for a in arts), nl=sum(a.kind == "place" for a in arts),
            ntr=sum("en" in a.tr for a in arts), nc=sum(bool(a.capture) for a in arts),
            nlk=sum(bool(a.links) for a in arts), nm=sum(bool(a.point) for a in arts), base=esc(self.base),
-           vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"],
+           vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"], ext=EXT,
            date=datetime.date.today().isoformat())
         return self.page("About", body, active="about/")
 
