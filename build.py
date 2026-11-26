@@ -1,0 +1,449 @@
+#!/usr/bin/env python3
+"""Build the rujen showcase: the Encyclopedia of Russian Jewry (rujen.ru, offline since 2026) as a static site, made
+from the JudaicaLink datasets rujen, rujen-translation and ep.
+
+    python3 build.py --store ~/lokal/judaicalink/store --index ../judaicalink-data/catalog/dataindex.json --out dist
+
+Every article at a/<name>/ (the local name of its JudaicaLink IRI) in Russian, with the English and German machine
+translations, linked to its archived page in the Wayback Machine; lists by letter, a map of the places, search in
+the browser, about/ and resolve/ (any IRI of rujen or of its entity pages to its article).
+"""
+
+import argparse
+import difflib
+import datetime
+import hashlib
+import html
+import json
+import shutil
+from pathlib import Path
+from urllib.parse import quote
+
+from rj import maps
+from rj.model import D, Rujen, first_letter, orig_display, wayback_date
+from rj.text import fold, headword_html, paragraphs, translit
+
+ROOT = Path(__file__).resolve().parent
+NAME_RU = "Российская еврейская энциклопедия"
+NAME_EN = "Encyclopedia of Russian Jewry"
+ALPHABET = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЭЮЯ"
+KIND = {"person": ("Person", "Персоналии"), "place": ("Place", "География"), "other": ("Article", "")}
+LANGS = [("ru", "Русский"), ("en", "English"), ("de", "Deutsch"), ("both", "Russian + English")]
+EXT = ' class="jl-ext" rel="noopener"'
+esc = html.escape
+
+
+class Site:
+    def __init__(self, R, out, base, versions):
+        self.R, self.out, self.base, self.v = R, out, base, versions
+        self.assets = {}
+        self.letters = {}
+        self.pts = [a for a in R.articles.values() if a.point]
+        for a in R.sorted():
+            self.letters.setdefault(first_letter(a.heading()), []).append(a)
+
+    # --- paths -----------------------------------------------------------------------------------------------
+    def href(self, path=""):
+        return self.base + quote(path, safe="/#?=&")
+
+    def art(self, a):
+        return self.href("a/%s/" % a.slug)
+
+    def asset(self, name):
+        return self.base + "assets/" + self.assets[name]
+
+    def letter_path(self, L):
+        return "letters/%s/" % L
+
+    def write(self, path, text):
+        p = self.out / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+    def copy_assets(self):
+        d = self.out / "assets"
+        d.mkdir(parents=True, exist_ok=True)
+        for src in sorted((ROOT / "assets").iterdir()):
+            h = hashlib.sha256(src.read_bytes()).hexdigest()[:10]
+            name = "%s.%s%s" % (src.stem, h, src.suffix)
+            shutil.copy(src, d / name)
+            self.assets[src.name] = name
+
+    # --- frame -----------------------------------------------------------------------------------------------
+    def page(self, title, body, active="", description="", scripts=(), cls=""):
+        nav = [("", "Encyclopedia"), ("letters/", "А–Я"), ("map/", "Map"), ("about/", "About")]
+        items = "".join('<li><a href="%s"%s>%s</a></li>' % (
+            self.href(p), ' aria-current="page"' if active == p else "", esc(label)) for p, label in nav)
+        js = "".join('<script src="%s" defer></script>' % self.asset(s) for s in ("rj.js",) + tuple(scripts))
+        full = title if title == NAME_EN else "%s · %s" % (title, NAME_EN)
+        return """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{title}</title>
+<meta name="description" content="{desc}">
+<link rel="stylesheet" href="/kit/1/jl.css">
+<link rel="stylesheet" href="{css}">
+</head>
+<body class="rj {cls}" data-base="{base}" data-index="{index}" data-resolve="{resolve}">
+<!--# include virtual="/kit/1/header.html" -->
+<a class="rj-skip" href="#main">Skip to content</a>
+<nav class="rj-nav" aria-label="{name}">
+<div class="rj-nav-in">
+<a class="rj-brand" href="{home}"><span lang="ru">РЕЭ</span> <span>{name}</span></a>
+<ul>{nav}</ul>
+<form class="rj-navsearch" action="{search}" role="search"><label for="rj-q-nav" class="rj-vh">Search the encyclopedia</label><input id="rj-q-nav" name="q" type="search" placeholder="Search names and places" autocomplete="off"></form>
+</div>
+</nav>
+<main id="main" class="rj-main">
+{body}
+</main>
+<footer class="rj-footer">
+<p><strong>Data:</strong> <a href="/data/datasets/rujen">rujen {vr}</a>, <a href="/data/datasets/rujen-translation">rujen-translation {vt}</a>, <a href="/data/datasets/ep">ep {ve}</a> · <a href="{about}#data">About the data</a></p>
+<p>A showcase of <a href="/">JudaicaLink Mannheim</a>. The texts are those of rujen.ru (Российская еврейская энциклопедия, <a href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>archived</a>); the translations are machine translations. This site loads nothing from third parties.</p>
+</footer>
+{js}
+</body>
+</html>
+""".format(title=esc(full), desc=esc(description or "The Encyclopedia of Russian Jewry: %d articles on people and "
+                                      "places, in Russian with English and German translations." % len(self.R.articles)),
+           css=self.asset("rj.css"), cls=cls, base=esc(self.base), index=self.asset("index.json"), resolve=self.asset("resolve.json"), name=NAME_EN,
+           home=self.href(""), nav=items, search=self.href("search/"), body=body, about=self.href("about/"),
+           vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"], ext=EXT, js=js)
+
+    def alphabet(self, current=None):
+        out = []
+        for L in ALPHABET:
+            if L in self.letters:
+                cur = ' aria-current="page"' if L == current else ""
+                out.append('<a href="%s"%s>%s</a>' % (self.href(self.letter_path(L)), cur, L))
+            else:
+                out.append('<span>%s</span>' % L)
+        rest = [L for L in self.letters if L not in ALPHABET]
+        if rest:
+            cur = ' aria-current="page"' if current == "other" else ""
+            out.append('<a href="%s"%s title="Other letters">…</a>' % (self.href("letters/other/"), cur))
+        return '<nav class="rj-abc" aria-label="Articles by letter" lang="ru">%s</nav>' % "".join(out)
+
+    def item(self, a, extra=""):
+        sub = translit(a.heading())
+        life = ' <span class="rj-life">%s</span>' % esc(a.life) if a.life else ""
+        return ('<li class="rj-it rj-k-%s"><a href="%s"><span lang="ru">%s</span></a>%s'
+                '<span class="rj-tl">%s</span>%s</li>') % (a.kind, self.art(a), esc(a.heading()), life, esc(sub), extra)
+
+    # --- maps ------------------------------------------------------------------------------------------------
+    def svg(self, points, view, cls, here=None, title="Map", interactive=False, r=3.0, links=True, px=800):
+        vb = maps.viewbox(view)
+        scale = vb[2] / float(px)
+        base = self.asset("basemap.svg")
+        out = ['<svg class="rj-map %s" viewBox="%.1f %.1f %.1f %.1f" role="img" aria-label="%s" '
+               'preserveAspectRatio="xMidYMid meet"%s>' % (cls, *vb, esc(title),
+                                                          ' data-full="0 0 %s %s"' % (maps.WIDTH, maps.HEIGHT)
+                                                          if interactive else ""),
+               '<rect class="rj-sea" x="-500" y="-500" width="%s" height="%s"/>' % (maps.WIDTH + 1000, maps.HEIGHT + 1000)]
+        for part in ("land", "lakes", "rivers"):
+            out.append('<use href="%s#%s" class="rj-%s"/>' % (base, part, part))
+        out.append('<g class="rj-pts" data-r="%.2f">' % (r * scale))
+        for a in points:
+            x, y = maps.project(*a.point)
+            if a is here:
+                out.append('<circle class="rj-pt rj-here" cx="%.1f" cy="%.1f" r="%.2f"><title>%s</title></circle>' % (
+                    x, y, r * 2.8 * scale, esc(a.heading())))
+                out.append('<text class="rj-lbl" x="%.2f" y="%.2f" font-size="%.2f" stroke-width="%.2f" lang="ru">%s</text>' % (
+                    x + r * 3.6 * scale, y + 4 * scale, 13 * scale, 3.5 * scale, esc(a.heading())))
+            elif not links:
+                out.append('<circle class="rj-pt" cx="%.1f" cy="%.1f" r="%.2f"/>' % (x, y, r * scale))
+            else:
+                out.append('<a href="%s"><circle class="rj-pt" cx="%.1f" cy="%.1f" r="%.2f"><title>%s</title></circle>'
+                           '</a>' % (self.art(a), x, y, r * scale, esc(a.heading())))
+        out.append("</g></svg>")
+        return "".join(out)
+
+    # --- article ---------------------------------------------------------------------------------------------
+    def text_section(self, a, lang):
+        txt = a.text if lang == "ru" else a.tr.get(lang, "")
+        if not txt:
+            return ('<section class="rj-t rj-%s" lang="%s"><p class="rj-none">%s</p>'
+                    '</section>') % (lang, lang, "No text." if lang == "ru" else
+                                     "No %s translation: the machine translation of 2020 left out the longest "
+                                     "articles (more than about 3,500 characters)." % {"en": "English", "de": "German"}[lang])
+        pars = paragraphs(txt, lang)
+        body = "".join("<p>%s</p>" % (headword_html(p) if i == 0 else esc(p)) for i, p in enumerate(pars))
+        label = {"ru": "Оригинал · Russian original",
+                 "en": "English · machine translation from the Russian",
+                 "de": "Deutsch · maschinelle Übersetzung aus dem Russischen"}[lang]
+        return '<section class="rj-t rj-%s" lang="%s"><p class="rj-tlabel">%s</p>%s</section>' % (lang, lang, label, body)
+
+    def archive_card(self, a):
+        old = orig_display(a.orig) if a.orig else ""
+        allcap = "https://web.archive.org/web/*/" + a.orig.replace("http://", "") if a.orig else ""
+        if a.capture:
+            ts, url = a.capture
+            main = ('<a class="rj-archive-btn" href="%s" rel="noopener"><span class="rj-ia" aria-hidden="true">'
+                    '</span><span><strong>Open the archived page</strong><small>Internet Archive · Wayback Machine'
+                    ' · %s</small></span></a>') % (esc(url), wayback_date(ts))
+            more = '<a href="%s"%s>All captures of this page</a>' % (esc(allcap), EXT)
+        else:
+            main = ('<p class="rj-nocap">No capture of this article was found in the Wayback Machine when the data '
+                    'were made.</p>')
+            more = '<a href="%s"%s>Look it up in the Wayback Machine</a>' % (esc(allcap), EXT)
+        return ('<section class="rj-card rj-archive"><h2>The original page</h2>%s<p class="rj-old">Formerly at '
+                '<code lang="ru">%s</code> (offline)</p><p>%s</p></section>') % (main, esc(old), more)
+
+    def article(self, a):
+        R = self.R
+        kind_en, kind_ru = KIND[a.kind]
+        kicker = '<a href="%s">%s</a>' % (self.href(self.letter_path(first_letter(a.heading()))),
+                                          esc(first_letter(a.heading())))
+        kicker += ' · %s' % kind_en + (' · <span class="rj-life">%s</span>' % esc(a.life) if a.life else "")
+        en = a.heading("en")
+        tl = translit(a.heading())
+        sub = esc(tl)
+        if en and difflib.SequenceMatcher(None, fold(en), fold(tl)).ratio() < 0.8:
+            sub += ' <span class="rj-en-title" lang="en">“%s”</span>' % esc(en)
+        head = ('<header class="rj-head"><p class="rj-kicker">%s</p><h1 lang="ru">%s</h1><p class="rj-sub">%s</p>'
+                '</header>') % (kicker, esc(a.heading()), sub)
+        see = ""
+        targets = [R.articles[t] for t in a.refer if t in R.articles]
+        if targets:
+            see = '<div class="rj-see">See %s</div>' % ", ".join(
+                '<a href="%s"><span lang="ru">%s</span> <small>%s</small></a>' % (self.art(t), esc(t.heading()),
+                                                                                  esc(translit(t.heading())))
+                for t in targets)
+        have = {"ru": True, "en": "en" in a.tr, "de": "de" in a.tr, "both": "en" in a.tr}
+        tabs = "".join('<button type="button" data-view="%s"%s%s>%s</button>' % (
+            k, ' lang="%s"' % k if k != "both" else "", "" if have[k] else " disabled", esc(v)) for k, v in LANGS)
+        texts = "".join(self.text_section(a, l) for l in ("ru", "en", "de"))
+        body = ('<div class="rj-tabs" role="group" aria-label="Language">%s</div><div class="rj-texts" '
+                'data-view="%s">%s</div>%s') % (tabs, "both" if have["en"] else "ru", texts, see)
+        aside = [self.archive_card(a)]
+        if a.point:
+            near = [b for b in self.pts if b is not a and b.point != a.point
+                    and abs(b.point[0] - a.point[0]) < 3.5 and abs(b.point[1] - a.point[1]) < 2.2]
+            v = (a.point[0] - 3, a.point[1] - 1.7, a.point[0] + 3, a.point[1] + 1.7)
+            aside.append('<section class="rj-card"><h2>On the map</h2>%s<p><a href="%s#%s">Open the map</a> · '
+                         '%.3f° N, %.3f° E</p></section>' % (
+                             self.svg(near + [a], v, "rj-mini", here=a, title="%s and the places near it" % tl, r=2.2, links=False, px=280),
+                             self.href("map/"), a.slug, a.point[1], a.point[0]))
+        links = ['<li><a href="%s">Entity page in JudaicaLink</a></li>' % esc(a.ep[len(D) - 1:]) if a.ep else "",
+                 '<li><a href="%s">The record of rujen</a></li>' % esc(a.iri[len(D) - 1:])]
+        links += ['<li><a href="%s"%s>%s</a></li>' % (esc(u), EXT, esc(l)) for l, u in a.links]
+        aside.append('<section class="rj-card"><h2>Linked data</h2><ul class="rj-links">%s</ul></section>'
+                     % "".join(links))
+        rel = [R.articles[r] for r in a.related if r in R.articles]
+        if rel:
+            aside.append('<section class="rj-card"><h2>Related articles</h2><ul class="rj-list">%s</ul></section>'
+                         % "".join(self.item(b) for b in sorted(rel, key=lambda b: b.heading())))
+        cit = [R.articles[r] for r in a.cited_by if r in R.articles and r not in a.related]
+        if cit:
+            items = sorted(cit, key=lambda b: b.heading())
+            more = ""
+            if len(items) > 12:
+                rest = items[12:200]
+                more = '<details><summary>%d more</summary><ul class="rj-list">%s</ul>%s</details>' % (
+                    len(items) - 12, "".join(self.item(b) for b in rest),
+                    '<p class="rj-meta">and %d more</p>' % (len(items) - 200) if len(items) > 200 else "")
+            aside.append('<section class="rj-card"><h2>Mentioned in</h2><ul class="rj-list">%s</ul>%s</section>'
+                         % ("".join(self.item(b) for b in items[:12]), more))
+        html_ = '<article class="rj-art rj-k-%s">%s<div class="rj-cols"><div class="rj-read">%s</div>' \
+                '<aside class="rj-aside">%s</aside></div></article>' % (a.kind, head, body, "".join(aside))
+        desc = (a.tr.get("en") or a.text)[:180]
+        return self.page("%s (%s)" % (a.heading(), tl), html_, description=desc, scripts=("article.js",))
+
+    # --- other pages -----------------------------------------------------------------------------------------
+    def home(self):
+        R = self.R
+        arts = list(R.articles.values())
+        n = len(arts)
+        npers = sum(a.kind == "person" for a in arts)
+        nplace = sum(a.kind == "place" for a in arts)
+        ncap = sum(bool(a.capture) for a in arts)
+        pts = [a for a in arts if a.point]
+        feat = sorted((a for a in arts if len(a.text) > 1500 and "en" in a.tr and a.capture),
+                      key=lambda a: hashlib.sha1(a.slug.encode()).hexdigest())[:6]
+        cards = "".join(
+            '<li class="rj-k-%s"><a href="%s"><span class="rj-fk">%s</span><strong lang="ru">%s</strong>'
+            '<span class="rj-tl">%s</span><span class="rj-ex" lang="en">%s…</span></a></li>' % (
+                a.kind, self.art(a), KIND[a.kind][0], esc(a.heading()), esc(translit(a.heading())),
+                esc(a.tr["en"][:150].rsplit(" ", 1)[0])) for a in feat)
+        body = """
+<header class="rj-hero">
+<p class="rj-eyebrow">A showcase of JudaicaLink</p>
+<h1><span lang="ru">{ru}</span><span class="rj-hero-en">{en}</span></h1>
+<p class="rj-lead">{n:,} articles on the people and places of Jewish life in the Russian Empire, the Soviet Union and its successor states. Read them in the original Russian, with English and German machine translations side by side. rujen.ru is offline; every article leads to its page in the Internet Archive.</p>
+<form class="rj-bigsearch" action="{search}" role="search"><label for="rj-q" class="rj-vh">Search</label><input id="rj-q" name="q" type="search" placeholder="Search: Бердичев, Berdichev, Nimzowitsch …" autocomplete="off"><button>Search</button></form>
+<div id="rj-live" class="rj-live" hidden></div>
+<ul class="rj-stats">
+<li><strong>{np:,}</strong> people</li><li><strong>{nl:,}</strong> places</li><li><strong>{nc:,}</strong> archived pages</li><li><strong>{nm:,}</strong> places on the map</li>
+</ul>
+</header>
+{abc}
+<section class="rj-sec"><div class="rj-sec-h"><h2>From the encyclopedia</h2><button type="button" class="rj-random" id="rj-random">A random article →</button></div>
+<ul class="rj-feat">{cards}</ul></section>
+<section class="rj-sec rj-teaser"><div class="rj-sec-h"><h2>The places</h2><a href="{map}">Open the map →</a></div>
+<a class="rj-teaser-map" href="{map}" aria-label="Open the map">{svg}</a>
+<p class="rj-meta">{nm:,} of the {nl:,} places, located through their JudaicaLink entity pages and GeoNames.</p></section>
+""".format(ru=NAME_RU, en=NAME_EN, n=n, search=self.href("search/"), np=npers, nl=nplace, nc=ncap, nm=len(pts),
+           abc=self.alphabet(), cards=cards, map=self.href("map/"),
+           svg=self.svg([a for a in pts if maps.EUROPE[0] - 2 < a.point[0] < maps.EUROPE[2] + 2
+                         and maps.EUROPE[1] - 2 < a.point[1] < maps.EUROPE[3] + 2],
+                        maps.EUROPE, "rj-teaser-svg", title="The places of the encyclopedia", r=2.2, links=False))
+        return self.page(NAME_EN, body, active="", scripts=("search.js",), cls="rj-home")
+
+    def letter(self, L, arts):
+        label = "Other letters" if L == "other" else L
+        pers = [a for a in arts if a.kind == "person"]
+        plac = [a for a in arts if a.kind != "person"]
+        cols = ""
+        for title, lst, k in (("People", pers, "person"), ("Places", plac, "place")):
+            if lst:
+                cols += '<section class="rj-lcol"><h2>%s <small>%d</small></h2><ul class="rj-list rj-cols2">%s</ul>' \
+                        '</section>' % (title, len(lst), "".join(self.item(a) for a in lst))
+        body = '<header class="rj-head"><p class="rj-kicker"><a href="%s">А–Я</a></p><h1 lang="ru">%s</h1>' \
+               '<p class="rj-sub">%d articles</p></header>%s<div class="rj-letter">%s</div>' % (
+                   self.href("letters/"), esc(label), len(arts), self.alphabet(L), cols)
+        return self.page("%s · articles" % label, body, active="letters/")
+
+    def letters_index(self):
+        rows = "".join('<li><a href="%s"><span lang="ru">%s</span><small>%d</small></a></li>' % (
+            self.href(self.letter_path(L)), L, len(self.letters[L])) for L in ALPHABET if L in self.letters)
+        body = ('<header class="rj-head"><h1>The articles from А to Я</h1><p class="rj-sub">%d articles; '
+                'people and places in one alphabet, as in the encyclopedia.</p></header><ul class="rj-tiles">%s</ul>'
+                % (len(self.R.articles), rows))
+        return self.page("А–Я", body, active="letters/")
+
+    def map_page(self):
+        pts = [a for a in self.R.articles.values() if a.point]
+        body = ('<header class="rj-head"><h1>The places</h1><p class="rj-sub">%d places of the encyclopedia. Drag to '
+                'move, scroll or pinch to zoom, select a place to read its article.</p></header>'
+                '<div class="rj-mapwrap"><div class="rj-mapbar"><button type="button" data-z="in" aria-label="Zoom in">+'
+                '</button><button type="button" data-z="out" aria-label="Zoom out">−</button><button type="button" '
+                'data-z="europe">Europe</button><button type="button" data-z="all">All</button></div>%s'
+                '<div class="rj-pop" hidden></div></div>') % (
+                    len(pts), self.svg(pts, maps.EUROPE, "rj-big", title="The places of the encyclopedia",
+                                       interactive=True, r=2.6))
+        return self.page("Map", body, active="map/", scripts=("map.js",), cls="rj-wide")
+
+    def search_page(self):
+        body = ('<header class="rj-head"><h1>Search</h1><p class="rj-sub">The headings of all articles: Russian, '
+                'transliterated, and the translated titles.</p></header><form class="rj-bigsearch" role="search">'
+                '<label for="rj-q" class="rj-vh">Search</label><input id="rj-q" name="q" type="search" autofocus '
+                'autocomplete="off" placeholder="Бердичев, Berdichev, Nimzowitsch …"><button>Search</button></form>'
+                '<div class="rj-filter" role="group" aria-label="Kind"><label><input type="radio" name="k" value="" '
+                'checked> All</label><label><input type="radio" name="k" value="person"> People</label><label><input '
+                'type="radio" name="k" value="place"> Places</label></div><p id="rj-count" class="rj-meta"></p>'
+                '<ul id="rj-results" class="rj-list rj-results"></ul>')
+        return self.page("Search", body, scripts=("search.js",), cls="rj-searchpage")
+
+    def resolve_page(self):
+        body = ('<header class="rj-head"><h1>Resolve</h1><p class="rj-sub" id="rj-resolve-msg">Looking up the '
+                'article…</p></header>')
+        return self.page("Resolve", body, scripts=("resolve.js",))
+
+    def about(self):
+        R = self.R
+        arts = list(R.articles.values())
+        body = """
+<header class="rj-head"><h1>About</h1></header>
+<div class="rj-prose">
+<p>The <span lang="ru">Российская еврейская энциклопедия</span> (Russian Jewish Encyclopedia) was published in print
+from 1994 and online at rujen.ru, a MediaWiki, with its articles on persons and on places. The site has been offline
+since 2026. JudaicaLink harvested it in 2014 and 2020; this showcase presents those data again, as a reading
+edition: it does not imitate the old wiki.</p>
+<h2>What is here</h2>
+<ul>
+<li><strong>{n:,} articles</strong> ({np:,} people, {nl:,} places), each at <code>{base}a/&lt;name&gt;/</code>, the name
+of its JudaicaLink IRI <code>http://data.judaicalink.org/data/rujen/&lt;name&gt;</code>.</li>
+<li><strong>The Russian text</strong> as it was on rujen.ru. The site had lost its paragraph breaks; this edition
+starts a new paragraph where one sentence runs into the next without a space, and splits long paragraphs at
+sentence ends.</li>
+<li><strong>English and German translations</strong> of {ntr:,} articles. They are machine translations (Google
+Translate, made for JudaicaLink in 2020) and contain errors, above all in abbreviations (<i>г.</i>, <i>губ.</i>,
+<i>А.</i> for the headword) and in names that are also words. The Russian text is authoritative.</li>
+<li><strong>The archived page</strong>: {nc:,} articles link the latest capture of their page in the Wayback Machine
+of the Internet Archive; for the others, the link looks the old address up there.</li>
+<li><strong>Linked data</strong>: every article links its record and its entity page in JudaicaLink, and through the
+entity page {nlk:,} articles link Wikidata, the GND, GeoNames, VIAF or Wikipedia. {nm:,} places have coordinates
+(from GeoNames, by the dataset rujen-geonames).</li>
+<li><strong>Headings</strong> are written as in running text (rujen writes them in capitals), with a transliteration
+(close to BGN/PCGN) that is used for search as well.</li>
+</ul>
+<h2 id="data">The data</h2>
+<ul>
+<li><a href="/data/datasets/rujen">rujen</a> {vr}: the articles, their texts, related articles and the archived
+pages.</li>
+<li><a href="/data/datasets/rujen-translation">rujen-translation</a> {vt}: the translated titles and texts.</li>
+<li><a href="/data/datasets/ep">ep</a> {ve}: the entity pages, for coordinates, life dates and links to other
+sources.</li>
+</ul>
+<p>Built {date}. Links into the knowledge graph open the views of this platform. <code>{base}resolve/?iri=…</code>
+opens the article of any rujen IRI or of its entity page.</p>
+</div>
+""".format(n=len(arts), np=sum(a.kind == "person" for a in arts), nl=sum(a.kind == "place" for a in arts),
+           ntr=sum("en" in a.tr for a in arts), nc=sum(bool(a.capture) for a in arts),
+           nlk=sum(bool(a.links) for a in arts), nm=sum(bool(a.point) for a in arts), base=esc(self.base),
+           vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"],
+           date=datetime.date.today().isoformat())
+        return self.page("About", body, active="about/")
+
+    # --- data for the scripts --------------------------------------------------------------------------------
+    def index_json(self):
+        rows = []
+        for a in self.R.sorted():
+            h = a.heading()
+            tl = translit(h)
+            keys = " ".join(dict.fromkeys(fold(x) for x in [h, tl, a.heading("en"), a.heading("de")] + a.alt if x))
+            rows.append([a.slug, h, tl, a.kind[:2], a.life, keys, 1 if len(a.text) > 1500 and "en" in a.tr else 0])
+        return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
+
+    def resolve_json(self):
+        m = {}
+        for a in self.R.articles.values():
+            if a.ep:
+                m[a.ep[len(D):]] = a.slug
+        return json.dumps(m, separators=(",", ":"))
+
+    def build(self):
+        if self.out.exists():
+            shutil.rmtree(self.out)
+        self.out.mkdir(parents=True)
+        (ROOT / "assets" / "index.json").write_text(self.index_json(), encoding="utf-8")
+        (ROOT / "assets" / "resolve.json").write_text(self.resolve_json(), encoding="utf-8")
+        self.copy_assets()
+        (ROOT / "assets" / "index.json").unlink()
+        (ROOT / "assets" / "resolve.json").unlink()
+        self.write("index.html", self.home())
+        self.write("letters/index.html", self.letters_index())
+        for L, arts in self.letters.items():
+            self.write(self.letter_path(L if L in ALPHABET else "other") + "index.html",
+                       self.letter("other" if L not in ALPHABET else L,
+                                   arts if L in ALPHABET else
+                                   [a for K, v in self.letters.items() if K not in ALPHABET for a in v]))
+        self.write("map/index.html", self.map_page())
+        self.write("search/index.html", self.search_page())
+        self.write("resolve/index.html", self.resolve_page())
+        self.write("about/index.html", self.about())
+        for a in self.R.articles.values():
+            self.write("a/%s/index.html" % a.slug, self.article(a))
+        self.write("build.json", json.dumps({"built": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+                                             "datasets": self.v, "articles": len(self.R.articles)}, indent=1))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--store", type=Path, required=True)
+    ap.add_argument("--index", type=Path, required=True, help="dataindex.json of judaicalink-data (stable versions)")
+    ap.add_argument("--out", type=Path, default=ROOT / "dist")
+    ap.add_argument("--base", default="/rujen/")
+    args = ap.parse_args()
+    idx = json.loads(args.index.read_text(encoding="utf-8"))["datasets"]
+    versions = {s: idx[s]["stable"] for s in ("rujen", "rujen-translation", "ep")}
+    R = Rujen(args.store.expanduser(), versions)
+    Site(R, args.out, args.base, versions).build()
+    print("%d articles -> %s" % (len(R.articles), args.out))
+
+
+if __name__ == "__main__":
+    main()
