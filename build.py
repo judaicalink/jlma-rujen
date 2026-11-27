@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the rujen showcase: the Encyclopedia of Russian Jewry (rujen.ru, offline since 2026) as a static site, made
+"""Build the rujen edition: the Encyclopedia of Russian Jewry (rujen.ru, offline since 2026) as a static site, made
 from the JudaicaLink datasets rujen, rujen-translation and ep.
 
     python3 build.py --store ~/lokal/judaicalink/store --index ../judaicalink-data/catalog/dataindex.json --out dist
@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from rj import maps
+from tools import portable
 from rj.model import D, Rujen, first_letter, orig_display, wayback_date
 from rj.text import fold, headword_html, paragraphs, translit
 
@@ -27,6 +28,8 @@ ROOT = Path(__file__).resolve().parent
 NAME_RU = "Российская еврейская энциклопедия"
 NAME_EN = "Encyclopedia of Russian Jewry"
 ALPHABET = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЭЮЯ"
+ZIP_NAME = "encyclopedia-of-russian-jewry"
+ZIP = "download/%s.zip" % ZIP_NAME   # the download of the edition (tools/portable.py)
 KIND = {"person": ("Person", "Персоналии"), "place": ("Place", "География"), "other": ("Article", "")}
 LANGS = [("ru", "Русский"), ("en", "English"), ("de", "Deutsch"), ("both", "Russian + English")]
 EXT = ' class="jl-ext" rel="noopener"'
@@ -88,7 +91,7 @@ class Site:
 <link rel="stylesheet" href="{css}">
 </head>
 <body class="rj {cls}" data-base="{base}" data-index="{index}" data-resolve="{resolve}" data-places="{places}">
-<!--# include virtual="/kit/1/header.html" -->
+<!--# include virtual="/kit/1/dock.html" -->
 <a class="rj-skip" href="#main">Skip to content</a>
 <nav class="rj-nav" aria-label="{name}">
 <div class="rj-nav-in">
@@ -101,9 +104,9 @@ class Site:
 {body}
 </main>
 <footer class="rj-footer">
-<p><strong>Data:</strong> <a href="/data/datasets/rujen">rujen {vr}</a>, <a href="/data/datasets/rujen-translation">rujen-translation {vt}</a>, <a href="/data/datasets/ep">ep {ve}</a> · <a href="{about}#data">About the data</a></p>
+<p><strong>Data:</strong> <a href="/datasets/rujen">rujen {vr}</a>, <a href="/datasets/rujen-translation">rujen-translation {vt}</a>, <a href="/datasets/ep">ep {ve}</a> · <a href="{about}#data">About the data</a></p>
 <p>Texts: <span lang="ru">Российская еврейская энциклопедия</span>, editor-in-chief Herman Branover, editor Zeev Vagner (Moscow, since 1994), as published on rujen.ru (<a href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>archived</a>) · <a href="{about}#history">History and credits</a>. The translations are machine translations.</p>
-<p>A showcase of <a href="/">JudaicaLink Mannheim</a>. This site loads nothing from third parties.</p>
+<p>A <a href="/">JudaicaLink</a> edition. This site loads nothing from third parties.</p>
 </footer>
 {js}
 </body>
@@ -258,7 +261,7 @@ class Site:
                 esc(a.tr["en"][:150].rsplit(" ", 1)[0])) for a in feat)
         body = """
 <header class="rj-hero">
-<p class="rj-eyebrow">A showcase of JudaicaLink</p>
+<p class="rj-eyebrow">A JudaicaLink edition</p>
 <h1><span lang="ru">{ru}</span><span class="rj-hero-en">{en}</span></h1>
 <p class="rj-lead">{n:,} articles on the people and places of Jewish life in the Russian Empire, the Soviet Union and its successor states. Read them in the original Russian, with English and German machine translations side by side. rujen.ru is offline; every article leads to its page in the Internet Archive.</p>
 <form class="rj-bigsearch" action="{search}" role="search"><label for="rj-q" class="rj-vh">Search</label><input id="rj-q" name="q" type="search" placeholder="Search: Бердичев, Berdichev, Nimzowitsch …" autocomplete="off"><button>Search</button></form>
@@ -331,7 +334,7 @@ class Site:
         body = """
 <header class="rj-head"><h1>About</h1></header>
 <div class="rj-prose">
-<p>This showcase presents the articles of rujen.ru again, as a reading edition; it does not imitate the old wiki.
+<p>This edition presents the articles of rujen.ru again, as a reading edition; it does not imitate the old wiki.
 The texts are those of the encyclopedia and its editors.</p>
 <h2 id="history">The encyclopedia</h2>
 <p>The <span lang="ru">Российская еврейская энциклопедия</span> (Russian Jewish Encyclopedia) has been published in
@@ -368,7 +371,7 @@ href="https://web.judaicalink.org/news/encyclopedia-of-russian-jewry-is-first-to
 <li>2014: the first harvest of rujen.ru; 2016: the first dataset; 2018: a revised version.</li>
 <li>2020: a new harvest, the same texts; the English and German machine translations.</li>
 <li>2026: the articles as texts of their own, each record linked to its archived page; 4,249 places linked to GeoNames;
-this showcase.</li>
+this edition.</li>
 </ul>
 <p>The dataset: <a href="https://web.judaicalink.org/datasets/rujen/">rujen on web.judaicalink.org</a>.</p>
 <h2>What is here</h2>
@@ -389,12 +392,16 @@ entity page {nlk:,} articles link Wikidata, the GND, GeoNames, VIAF or Wikipedia
 <li><strong>Headings</strong> are written as in running text (rujen writes them in capitals), with a transliteration
 (close to BGN/PCGN) that is used for search as well.</li>
 </ul>
+<h2 id="download">Download</h2>
+<p><a href="{zip}">The whole edition as a ZIP file</a> (<!--zip-size-->): unpack it and open <code>index.html</code>.
+It works without a server and without a connection, search and map included; only the links into JudaicaLink, to the
+Internet Archive and to other sites need one. It is made from the same data as this site.</p>
 <h2 id="data">The data</h2>
 <ul>
-<li><a href="/data/datasets/rujen">rujen</a> {vr}: the articles, their texts, related articles and the archived
+<li><a href="/datasets/rujen">rujen</a> {vr}: the articles, their texts, related articles and the archived
 pages.</li>
-<li><a href="/data/datasets/rujen-translation">rujen-translation</a> {vt}: the translated titles and texts.</li>
-<li><a href="/data/datasets/ep">ep</a> {ve}: the entity pages, for coordinates, life dates and links to other
+<li><a href="/datasets/rujen-translation">rujen-translation</a> {vt}: the translated titles and texts.</li>
+<li><a href="/datasets/ep">ep</a> {ve}: the entity pages, for coordinates, life dates and links to other
 sources.</li>
 </ul>
 <p>Built {date}. Links into the knowledge graph open the views of this platform. <code>{base}resolve/?iri=…</code>
@@ -403,7 +410,7 @@ opens the article of any rujen IRI or of its entity page.</p>
 """.format(n=len(arts), np=sum(a.kind == "person" for a in arts), nl=sum(a.kind == "place" for a in arts),
            ntr=sum("en" in a.tr for a in arts), nc=sum(bool(a.capture) for a in arts),
            nlk=sum(bool(a.links) for a in arts), nm=sum(bool(a.point) for a in arts), base=esc(self.base),
-           vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"], ext=EXT,
+           vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"], ext=EXT, zip=esc(self.href(ZIP)),
            date=datetime.date.today().isoformat())
         return self.page("About", body, active="about/")
 
@@ -464,6 +471,12 @@ def main():
     versions = {s: idx[s]["stable"] for s in ("rujen", "rujen-translation", "ep")}
     R = Rujen(args.store.expanduser(), versions)
     Site(R, args.out, args.base, versions).build()
+    z = portable.build(args.out, args.base, ZIP_NAME, "%s (%s)" % (NAME_EN, NAME_RU), "https://mannheim.judaicalink.org",
+                       exclude=["resolve/*", "assets/resolve.*"])
+    about = args.out / "about" / "index.html"
+    about.write_text(about.read_text(encoding="utf-8").replace("<!--zip-size-->", "%.0f MB" % (z.stat().st_size / 1e6), 1),
+                     encoding="utf-8")
+    print("download: %s, %.0f MB" % (z, z.stat().st_size / 1e6))
     print("%d articles -> %s" % (len(R.articles), args.out))
 
 

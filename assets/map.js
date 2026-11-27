@@ -190,7 +190,7 @@
       var c = (i === here ? hc : circles[i]).getBoundingClientRect(), w = box.getBoundingClientRect();
       pop.style.left = Math.min(w.width - pop.offsetWidth - 8, Math.max(8, c.left - w.left + 14)) + "px";
       pop.style.top = Math.min(w.height - pop.offsetHeight - 8, Math.max(8, c.top - w.top - 12)) + "px";
-      if (big) history.replaceState(null, "", "#" + p[0]);
+      if (big) try { history.replaceState(null, "", "#" + p[0]); } catch (e) { /* not from disk in every browser */ }
     }
     svg.addEventListener("click", function (e) {
       if (moved) return;

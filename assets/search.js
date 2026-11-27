@@ -48,7 +48,7 @@
         var u = new URL(location.href);
         if (q.trim()) u.searchParams.set("q", q); else u.searchParams.delete("q");
         if (kind()) u.searchParams.set("k", kind()); else u.searchParams.delete("k");
-        history.replaceState(null, "", u);
+        try { history.replaceState(null, "", u); } catch (e) { /* not from disk in every browser */ }
       } else {
         live.hidden = !q.trim();
         live.innerHTML = res.length ? '<ul class="rj-list">' + res.slice(0, 8).map(item).join("") + "</ul>" +

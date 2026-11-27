@@ -1,6 +1,6 @@
 # jlma-rujen: the Encyclopedia of Russian Jewry on mannheim.judaicalink.org
 
-A static showcase of JudaicaLink Mannheim: the **Российская еврейская энциклопедия** (Encyclopedia of Russian Jewry),
+A JudaicaLink edition: the **Российская еврейская энциклопедия** (Encyclopedia of Russian Jewry),
 formerly rujen.ru (a MediaWiki, offline since 2026), as a reading edition made from the JudaicaLink datasets
 `rujen`, `rujen-translation` and `ep`, at `/rujen/`. It does not imitate the old wiki (decision 0001).
 
@@ -37,9 +37,10 @@ The versions are the stable ones of the data index; the footer and `dist/build.j
 | `rj/model.py` | the encyclopedia as read from the data |
 | `rj/text.py` | transliteration, folding, paragraphs, headword |
 | `rj/maps.py`, `assets/basemap.svg` | projection; base map made once by `tools/make_basemap.py` from jlma-atlas's Natural Earth base map |
+| `tools/portable.py`, `tools/portable.js` | the download: the build as a ZIP that works opened from disk (`dist/download/`, made by `build.py`, linked from About); the same two files in every edition |
 | `rj/turtle.py` | a small Turtle reader (copied from jlma-haskala) |
 | `assets/` | `rj.css`, `rj.js`, `article.js` (languages), `search.js`, `map.js` (the map component), `resolve.js`; the build adds `index.json`, `places.json`, `resolve.json` |
-| `docs/decisions/` | the decisions about this showcase |
+| `docs/decisions/` | the decisions about this edition |
 
 ## Data and credits
 

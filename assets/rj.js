@@ -15,7 +15,7 @@
     esc: function (s) {
       return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; });
     },
-    href: function (slug) { return base + "a/" + encodeURIComponent(slug) + "/"; }
+    href: function (slug) { return base + "a/" + encodeURIComponent(slug) + "/" + (window.JL_INDEX || ""); }   /* JL_INDEX: the download, opened from disk */
   };
   var rnd = document.getElementById("rj-random");
   if (rnd) rnd.addEventListener("click", function () {
