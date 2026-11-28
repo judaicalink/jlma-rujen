@@ -1,4 +1,4 @@
-/* The language of an article: Russian, English, German or Russian and English side by side; remembered. */
+/* The language of an article: Russian, English or both side by side; remembered. */
 (function () {
   "use strict";
   var texts = document.querySelector(".rj-texts"), buttons = document.querySelectorAll(".rj-tabs button");

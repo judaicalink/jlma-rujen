@@ -115,8 +115,7 @@
 .rj-texts { display: grid; gap: 2rem; }
 .rj-texts[data-view="both"] { grid-template-columns: 1fr 1fr; }
 @media (max-width: 44rem) { .rj-texts[data-view="both"] { grid-template-columns: 1fr; } }
-.rj-texts[data-view="ru"] .rj-t:not(.rj-ru), .rj-texts[data-view="en"] .rj-t:not(.rj-en),
-.rj-texts[data-view="de"] .rj-t:not(.rj-de), .rj-texts[data-view="both"] .rj-de { display: none; }
+.rj-texts[data-view="ru"] .rj-t:not(.rj-ru), .rj-texts[data-view="en"] .rj-t:not(.rj-en) { display: none; }
 .rj-t { font-family: var(--rj-serif); font-size: 1.14rem; line-height: 1.7; hyphens: auto; }
 .rj-t p { margin: 0 0 .9em; }
 .rj-t .rj-tlabel { font-family: var(--jl-font); font-size: .74rem; text-transform: uppercase; letter-spacing: .1em; color: var(--rj-muted); border-bottom: 1px solid var(--rj-line); padding-bottom: .4rem; margin-bottom: .9rem; }

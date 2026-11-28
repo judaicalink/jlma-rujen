@@ -10,7 +10,7 @@ reproduce it: it presents the articles as a reading edition made from the data.
   transliteration (machine translations of names are often wrong: БЫТОШЬ → "Living").
 - Paragraphs: rujen.ru lost its line breaks; a new paragraph starts where a sentence runs into the next without a
   space (`губ.В 1939`), long paragraphs are split at sentence ends. Display only; the data keep the text as it was.
-- Russian is the text; the English and German translations are marked as machine translations on every page.
+- Russian is the text; the translations are marked as machine translations on every page (since 0004 English only).
 - Every article leads to the archived page (Wayback Machine), the authentic form of the original. Where no capture is
   recorded, the link looks the old address up there.
 - URLs `a/<name>/` with the local name of the JudaicaLink IRI, so the IRI and the page map one to one.

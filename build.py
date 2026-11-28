@@ -4,13 +4,12 @@ from the JudaicaLink datasets rujen, rujen-translation and ep.
 
     python3 build.py --store ~/lokal/judaicalink/store --index ../judaicalink-data/catalog/dataindex.json --out dist
 
-Every article at a/<name>/ (the local name of its JudaicaLink IRI) in Russian, with the English and German machine
-translations, linked to its archived page in the Wayback Machine; lists by letter, a map of the places, search in
+Every article at a/<name>/ (the local name of its JudaicaLink IRI) in Russian, with the English machine translation
+(rujen-translation; the German of 2020 is left out for now), linked to its archived page in the Wayback Machine; lists by letter, a map of the places, search in
 the browser, about/ and resolve/ (any IRI of rujen or of its entity pages to its article).
 """
 
 import argparse
-import difflib
 import datetime
 import hashlib
 import html
@@ -31,8 +30,14 @@ ALPHABET = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЭЮЯ"
 ZIP_NAME = "encyclopedia-of-russian-jewry"
 ZIP = "download/%s.zip" % ZIP_NAME   # the download of the edition (tools/portable.py)
 KIND = {"person": ("Person", "Персоналии"), "place": ("Place", "География"), "other": ("Article", "")}
-LANGS = [("ru", "Русский"), ("en", "English"), ("de", "Deutsch"), ("both", "Russian + English")]
+LANGS = [("ru", "Русский"), ("en", "English"), ("both", "Russian + English")]
 EXT = ' class="jl-ext" rel="noopener"'
+
+
+def latin(a):
+    """The heading in Latin letters: the English title (the headword of the English article, rujen-translation),
+    else the transliteration of the Russian heading."""
+    return a.heading("en") or translit(a.heading())
 esc = html.escape
 
 
@@ -105,14 +110,14 @@ class Site:
 </main>
 <footer class="rj-footer">
 <p><strong>Data:</strong> <a href="/datasets/rujen">rujen {vr}</a>, <a href="/datasets/rujen-translation">rujen-translation {vt}</a>, <a href="/datasets/ep">ep {ve}</a> · <a href="{about}#data">About the data</a></p>
-<p>Texts: <span lang="ru">Российская еврейская энциклопедия</span>, editor-in-chief Herman Branover, editor Zeev Vagner (Moscow, since 1994), as published on rujen.ru (<a href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>archived</a>) · <a href="{about}#history">History and credits</a>. The translations are machine translations.</p>
+<p>Texts: <span lang="ru">Российская еврейская энциклопедия</span>, editor-in-chief Herman Branover, editor Zeev Vagner (Moscow, since 1994), as published on rujen.ru (<a href="https://web.archive.org/web/2020/http://rujen.ru/"{ext}>archived</a>) · <a href="{about}#history">History and credits</a>. The English is a machine translation (Claude, 2026).</p>
 <p>A <a href="/">JudaicaLink</a> edition. This site loads nothing from third parties.</p>
 </footer>
 {js}
 </body>
 </html>
 """.format(title=esc(full), desc=esc(description or "The Encyclopedia of Russian Jewry: %d articles on people and "
-                                      "places, in Russian with English and German translations." % len(self.R.articles)),
+                                      "places, in Russian with an English translation." % len(self.R.articles)),
            css=self.asset("rj.css"), cls=cls, base=esc(self.base), index=self.asset("index.json"), resolve=self.asset("resolve.json"), places=self.asset("places.json"), name=NAME_EN,
            home=self.href(""), nav=items, search=self.href("search/"), body=body, about=self.href("about/"),
            vr=self.v["rujen"], vt=self.v["rujen-translation"], ve=self.v["ep"], ext=EXT, js=js)
@@ -132,7 +137,7 @@ class Site:
         return '<nav class="rj-abc" aria-label="Articles by letter" lang="ru">%s</nav>' % "".join(out)
 
     def item(self, a, extra=""):
-        sub = translit(a.heading())
+        sub = latin(a)
         life = ' <span class="rj-life">%s</span>' % esc(a.life) if a.life else ""
         return ('<li class="rj-it rj-k-%s"><a href="%s"><span lang="ru">%s</span></a>%s'
                 '<span class="rj-tl">%s</span>%s</li>') % (a.kind, self.art(a), esc(a.heading()), life, esc(sub), extra)
@@ -148,7 +153,7 @@ class Site:
         rows = []
         for a in sorted(self.pts, key=lambda a: (-len(a.text), a.slug)):   # the most important first: labels
             x, y = maps.project(*a.point)
-            rows.append([a.slug, a.heading(), translit(a.heading()), x, y])
+            rows.append([a.slug, a.heading(), latin(a), x, y])
         return json.dumps({"width": maps.WIDTH, "height": maps.HEIGHT, "basemap": self.asset("basemap.svg"),
                            "places": rows}, ensure_ascii=False, separators=(",", ":"))
 
@@ -157,14 +162,11 @@ class Site:
         txt = a.text if lang == "ru" else a.tr.get(lang, "")
         if not txt:
             return ('<section class="rj-t rj-%s" lang="%s"><p class="rj-none">%s</p>'
-                    '</section>') % (lang, lang, "No text." if lang == "ru" else
-                                     "No %s translation: the machine translation of 2020 left out the longest "
-                                     "articles (more than about 3,500 characters)." % {"en": "English", "de": "German"}[lang])
+                    '</section>') % (lang, lang, "No text." if lang == "ru" else "No English translation.")
         pars = paragraphs(txt, lang)
         body = "".join("<p>%s</p>" % (headword_html(p) if i == 0 else esc(p)) for i, p in enumerate(pars))
         label = {"ru": "Оригинал · Russian original",
-                 "en": "English · machine translation from the Russian",
-                 "de": "Deutsch · maschinelle Übersetzung aus dem Russischen"}[lang]
+                 "en": "English · machine translation from the Russian"}[lang]
         return '<section class="rj-t rj-%s" lang="%s"><p class="rj-tlabel">%s</p>%s</section>' % (lang, lang, label, body)
 
     def archive_card(self, a):
@@ -189,31 +191,26 @@ class Site:
         kicker = '<a href="%s">%s</a>' % (self.href(self.letter_path(first_letter(a.heading()))),
                                           esc(first_letter(a.heading())))
         kicker += ' · %s' % kind_en + (' · <span class="rj-life">%s</span>' % esc(a.life) if a.life else "")
-        en = a.heading("en")
-        tl = translit(a.heading())
-        sub = esc(tl)
-        if en and difflib.SequenceMatcher(None, fold(en), fold(tl)).ratio() < 0.8:
-            sub += ' <span class="rj-en-title" lang="en">“%s”</span>' % esc(en)
+        sub = esc(latin(a))
         head = ('<header class="rj-head"><p class="rj-kicker">%s</p><h1 lang="ru">%s</h1><p class="rj-sub">%s</p>'
                 '</header>') % (kicker, esc(a.heading()), sub)
         see = ""
         targets = [R.articles[t] for t in a.refer if t in R.articles]
         if targets:
             see = '<div class="rj-see">See %s</div>' % ", ".join(
-                '<a href="%s"><span lang="ru">%s</span> <small>%s</small></a>' % (self.art(t), esc(t.heading()),
-                                                                                  esc(translit(t.heading())))
+                '<a href="%s"><span lang="ru">%s</span> <small>%s</small></a>' % (self.art(t), esc(t.heading()), esc(latin(t)))
                 for t in targets)
-        have = {"ru": True, "en": "en" in a.tr, "de": "de" in a.tr, "both": "en" in a.tr}
+        have = {"ru": True, "en": "en" in a.tr, "both": "en" in a.tr}
         tabs = "".join('<button type="button" data-view="%s"%s%s>%s</button>' % (
             k, ' lang="%s"' % k if k != "both" else "", "" if have[k] else " disabled", esc(v)) for k, v in LANGS)
-        texts = "".join(self.text_section(a, l) for l in ("ru", "en", "de"))
+        texts = "".join(self.text_section(a, l) for l in ("ru", "en"))
         body = ('<div class="rj-tabs" role="group" aria-label="Language">%s</div><div class="rj-texts" '
                 'data-view="%s">%s</div>%s') % (tabs, "both" if have["en"] else "ru", texts, see)
         aside = [self.archive_card(a)]
         if a.point:
             v = (a.point[0] - 3, a.point[1] - 1.7, a.point[0] + 3, a.point[1] + 1.7)
             aside.append('<section class="rj-card"><h2>On the map</h2>%s<p class="rj-meta">%.3f° N, %.3f° E</p>'
-                         '</section>' % (self.mapbox(v, "rj-mini", "%s and the places near it" % tl, at=a.slug,
+                         '</section>' % (self.mapbox(v, "rj-mini", "%s and the places near it" % latin(a), at=a.slug,
                                                      fallback='<a href="%smap/#%s">Open the map</a>' % (
                                                          esc(self.base), esc(a.slug))),
                                          a.point[1], a.point[0]))
@@ -240,7 +237,7 @@ class Site:
         html_ = '<article class="rj-art rj-k-%s">%s<div class="rj-cols"><div class="rj-read">%s</div>' \
                 '<aside class="rj-aside">%s</aside></div></article>' % (a.kind, head, body, "".join(aside))
         desc = (a.tr.get("en") or a.text)[:180]
-        return self.page("%s (%s)" % (a.heading(), tl), html_, description=desc,
+        return self.page("%s (%s)" % (a.heading(), latin(a)), html_, description=desc,
                          scripts=("article.js", "map.js") if a.point else ("article.js",))
 
     # --- other pages -----------------------------------------------------------------------------------------
@@ -257,13 +254,13 @@ class Site:
         cards = "".join(
             '<li class="rj-k-%s"><a href="%s"><span class="rj-fk">%s</span><strong lang="ru">%s</strong>'
             '<span class="rj-tl">%s</span><span class="rj-ex" lang="en">%s…</span></a></li>' % (
-                a.kind, self.art(a), KIND[a.kind][0], esc(a.heading()), esc(translit(a.heading())),
+                a.kind, self.art(a), KIND[a.kind][0], esc(a.heading()), esc(latin(a)),
                 esc(a.tr["en"][:150].rsplit(" ", 1)[0])) for a in feat)
         body = """
 <header class="rj-hero">
 <p class="rj-eyebrow">A JudaicaLink edition</p>
 <h1><span lang="ru">{ru}</span><span class="rj-hero-en">{en}</span></h1>
-<p class="rj-lead">{n:,} articles on the people and places of Jewish life in the Russian Empire, the Soviet Union and its successor states. Read them in the original Russian, with English and German machine translations side by side. rujen.ru is offline; every article leads to its page in the Internet Archive.</p>
+<p class="rj-lead">{n:,} articles on the people and places of Jewish life in the Russian Empire, the Soviet Union and its successor states. Read them in the original Russian, with an English machine translation side by side. rujen.ru is offline; every article leads to its page in the Internet Archive.</p>
 <form class="rj-bigsearch" action="{search}" role="search"><label for="rj-q" class="rj-vh">Search</label><input id="rj-q" name="q" type="search" placeholder="Search: Бердичев, Berdichev, Nimzowitsch …" autocomplete="off"><button>Search</button></form>
 <div id="rj-live" class="rj-live" hidden></div>
 <ul class="rj-stats">
@@ -369,9 +366,9 @@ encyclopedia was the first to join JudaicaLink (<a
 href="https://web.judaicalink.org/news/encyclopedia-of-russian-jewry-is-first-to-join-judaicalink/">news of 13 July
 2013</a>). JudaicaLink publishes the data under CC0; this page gives the attribution all the same.</li>
 <li>2014: the first harvest of rujen.ru; 2016: the first dataset; 2018: a revised version.</li>
-<li>2020: a new harvest, the same texts; the English and German machine translations.</li>
+<li>2020: a new harvest, the same texts; English and German machine translations (Google Translate).</li>
 <li>2026: the articles as texts of their own, each record linked to its archived page; 4,249 places linked to GeoNames;
-this edition.</li>
+this edition; a new English translation of all articles (see below).</li>
 </ul>
 <p>The dataset: <a href="https://web.judaicalink.org/datasets/rujen/">rujen on web.judaicalink.org</a>.</p>
 <h2>What is here</h2>
@@ -381,21 +378,31 @@ of its JudaicaLink IRI <code>http://data.judaicalink.org/data/rujen/&lt;name&gt;
 <li><strong>The Russian text</strong> as it was on rujen.ru. The site had lost its paragraph breaks; this edition
 starts a new paragraph where one sentence runs into the next without a space, and splits long paragraphs at
 sentence ends.</li>
-<li><strong>English and German translations</strong> of {ntr:,} articles. They are machine translations (Google
-Translate, made for JudaicaLink in 2020) and contain errors, above all in abbreviations (<i>г.</i>, <i>губ.</i>,
-<i>А.</i> for the headword) and in names that are also words. The Russian text is authoritative.</li>
+<li><strong>The English translation</strong> of {ntr:,} articles, a machine translation (see <a
+href="#translation">below</a>). The Russian text is authoritative.</li>
 <li><strong>The archived page</strong>: {nc:,} articles link the latest capture of their page in the Wayback Machine
 of the Internet Archive; for the others, the link looks the old address up there.</li>
 <li><strong>Linked data</strong>: every article links its record and its entity page in JudaicaLink, and through the
 entity page {nlk:,} articles link Wikidata, the GND, GeoNames, VIAF or Wikipedia. {nm:,} places have coordinates
 (from GeoNames, by the dataset rujen-geonames).</li>
-<li><strong>Headings</strong> are written as in running text (rujen writes them in capitals), with a transliteration
-(close to BGN/PCGN) that is used for search as well.</li>
+<li><strong>Headings</strong> are written as in running text (rujen writes them in capitals), with the English
+title: the headword of the English article, a transliteration by the rules of the translation.</li>
 </ul>
 <h2 id="download">Download</h2>
 <p><a href="{zip}">The whole edition as a ZIP file</a> (<!--zip-size-->): unpack it and open <code>index.html</code>.
 It works without a server and without a connection, search and map included; only the links into JudaicaLink, to the
 Internet Archive and to other sites need one. It is made from the same data as this site.</p>
+<h2 id="translation">The English translation</h2>
+<p>The English was made in November 2026 for JudaicaLink with Claude, a language model by Anthropic: Claude Haiku 5.5
+translated all articles following written guidelines (the abbreviations of the encyclopedia, the headword that the
+articles abbreviate to its initial, one transliteration of names, the usual English terms of Jewish studies, a
+present-day name in brackets where a place has changed its name); automatic checks flagged articles with likely
+errors, which Claude Sonnet 5.5 corrected; a script made headwords, references and the spelling of names uniform.
+In a blind review of 30 random articles against the Russian (by Claude Opus 5.5), the translation scored 4.2 of 5,
+with an error of meaning in 2 of them; the Google translation of 2020 scored 1.6, with an error in 18 of 20.
+It is a machine translation all the same: names, abbreviations and garbled passages of the source can be wrong.
+The guidelines and the method are in <a href="https://github.com/judaicalink/judaicalink-data/tree/main/generators/rujen-translation"{ext}>the generator of
+rujen-translation</a>. The German translation of 2020 (Google) is not shown; a new one will follow.</p>
 <h2 id="data">The data</h2>
 <ul>
 <li><a href="/datasets/rujen">rujen</a> {vr}: the articles, their texts, related articles and the archived
@@ -420,7 +427,8 @@ opens the article of any rujen IRI or of its entity page.</p>
         for a in self.R.sorted():
             h = a.heading()
             tl = translit(h)
-            keys = " ".join(dict.fromkeys(fold(x) for x in [h, tl, a.heading("en"), a.heading("de")] + a.alt if x))
+            keys = " ".join(dict.fromkeys(fold(x) for x in [h, tl, a.heading("en")] + a.alt if x))
+            tl = latin(a)
             rows.append([a.slug, h, tl, a.kind[:2], a.life, keys, 1 if len(a.text) > 1500 and "en" in a.tr else 0])
         return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 

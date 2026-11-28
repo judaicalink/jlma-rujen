@@ -1,4 +1,4 @@
-"""Text helpers: a transliteration of Russian (close to BGN/PCGN, without diacritics), folding for search, and
+"""Text helpers: a transliteration of Russian (the rules of rujen-translation), folding for search, and
 paragraphs for the articles."""
 
 import html
@@ -7,26 +7,33 @@ import unicodedata
 
 esc = html.escape
 
-TR = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "yo", "ж": "zh", "з": "z", "и": "i", "й": "y",
+TR = {"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i", "й": "y",
       "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f",
       "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch", "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu",
       "я": "ya", "і": "i", "ї": "yi", "є": "ye", "ґ": "g", "ў": "u"}
 
 
-def translit(s):
+def _word(w):
+    """One word by the rules of the translation (rujen-translation, guidelines section 4): ye only at the start and
+    after ь/ъ, й and -ий/-ый as y, ь and ъ dropped; the case of the word kept (АБАКАН, Абакан, абакан)."""
+    low = w.lower()
+    low = low[:-2] + "\x00" if len(low) > 2 and low[-2:] in ("ий", "ый") else low
     out = []
-    for i, c in enumerate(s):
-        low = c.lower()
-        if low in TR:
-            t = TR[low]
-            if low == "е" and (i == 0 or not s[i - 1].isalpha() or s[i - 1].lower() in "аеёиоуыэюяъь"):
-                t = "ye" if i and s[i - 1].isalpha() else "e"
-            if c != low and t:
-                t = t[0].upper() + t[1:]
-            out.append(t)
+    for i, c in enumerate(low):
+        if c == "\x00":
+            out.append("y")
+        elif c in "её" and (i == 0 or low[i - 1] in "ьъ"):
+            out.append("ye")
         else:
-            out.append(c)
-    return "".join(out)
+            out.append(TR.get(c, c))
+    t = "".join(out)
+    if len(w) > 1 and w.isupper():
+        return t.upper()
+    return t[:1].upper() + t[1:] if w[:1].isupper() else t
+
+
+def translit(s):
+    return re.sub(r"[А-Яа-яЁёІЇЄҐЎіїєґў]+", lambda m: _word(m.group(0)), s)
 
 
 def fold(s):

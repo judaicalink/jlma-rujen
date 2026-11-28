@@ -1,5 +1,5 @@
 """The Encyclopedia of Russian Jewry as read from the data: the articles of rujen, their translations from
-rujen-translation, and from the entity pages (ep) the coordinates, life dates and links to other sources."""
+rujen-translation (English), and from the entity pages (ep) the coordinates, life dates and links to other sources."""
 
 import collections
 import gzip
@@ -80,7 +80,7 @@ class Rujen:
         self.articles = {}
         self._rujen(store / "rujen" / versions["rujen"] / "rujen.ttl.gz")
         trdir = store / "rujen-translation" / versions["rujen-translation"]
-        for lang in ("en", "de"):
+        for lang in ("en",):   # the German of 2020 is left out for now (decision 0004)
             self._labels(trdir / f"rujen-{lang}-label-translations.ttl", lang)
             self._texts(trdir / f"rujen-{lang}-abstract-translations.ttl", lang)
         self._entity_pages(store / "ep" / versions["ep"] / "ep.ttl.gz")

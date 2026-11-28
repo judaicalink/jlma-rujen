@@ -5,8 +5,8 @@ formerly rujen.ru (a MediaWiki, offline since 2026), as a reading edition made f
 `rujen`, `rujen-translation` and `ep`, at `/rujen/`. It does not imitate the old wiki (decision 0001).
 
 - **15,730 articles** (8,283 people, 7,446 places) at `a/<name>/`, the local name of the JudaicaLink IRI.
-- **Russian with the English and German machine translations** (Google, 2020): one language or Russian and English
-  side by side, remembered per browser. The 148 longest articles have no translation.
+- **Russian with the English machine translation** (Claude, 2026, rujen-translation 2026-11-28; decision 0004):
+  one language or both side by side, remembered per browser. The German of 2020 is left out for now.
 - **The archived page**: 8,430 articles link their latest capture in the Wayback Machine; every article links the
   list of captures of its old address.
 - **Linked data**: the record and the entity page in JudaicaLink; Wikidata, GND, GeoNames, VIAF, Wikipedia, LoC from
@@ -44,5 +44,5 @@ The versions are the stable ones of the data index; the footer and `dist/build.j
 
 ## Data and credits
 
-Texts: Российская еврейская энциклопедия (rujen.ru), as harvested by JudaicaLink; translations: machine
-translations made for JudaicaLink (2020); base map: Natural Earth (public domain).
+Texts: Российская еврейская энциклопедия (rujen.ru), as harvested by JudaicaLink; English: machine
+translation made for JudaicaLink (Claude, 2026); base map: Natural Earth (public domain).
